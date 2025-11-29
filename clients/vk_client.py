@@ -1,0 +1,35 @@
+import logging
+from datetime import datetime
+
+from clients.media_base import MediaSourceClient
+from schemas.content import CommentBase, MaterialBase, SourceEnum
+
+logger = logging.getLogger(__name__)
+
+
+class VkMediaClient(MediaSourceClient):
+    source = SourceEnum.vk
+
+    async def fetch_materials(self, date_from: datetime | None, date_to: datetime | None) -> list[MaterialBase]:
+        params = {}
+        if date_from:
+            params["start_time"] = date_from.isoformat()
+        if date_to:
+            params["end_time"] = date_to.isoformat()
+        try:
+            data = await self._get("/posts", params=params or None)
+        except Exception as exc:
+            logger.error("Ошибка запроса VK: %s", exc)
+            return []
+        items = data.get("items", []) if isinstance(data, dict) else []
+        return [self._build_material(item) for item in items]
+
+    async def fetch_comments(self, material_external_id: str, limit: int) -> list[CommentBase]:
+        params = {"post_id": material_external_id, "limit": limit}
+        try:
+            data = await self._get("/comments", params=params)
+        except Exception as exc:
+            logger.error("Ошибка загрузки комментариев VK: %s", exc)
+            return []
+        items = data.get("items", []) if isinstance(data, dict) else []
+        return [self._build_comment(item, material_external_id) for item in items]
